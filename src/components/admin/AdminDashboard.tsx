@@ -66,8 +66,8 @@ const formatCountdown = (seconds: number): string => {
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  user: _user,
-  isAuthorizedAdmin: _isAuthorizedAdmin,
+  user,
+  isAuthorizedAdmin,
   sessionToken,
   authMode,
   onSessionChange,
@@ -788,6 +788,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {tab === 'music' && (
           <AdminMusicTab
             sessionToken={sessionToken}
+            user={user}
+            isAuthorizedAdmin={isAuthorizedAdmin}
             settings={settings}
             tracks={tracks}
             onDataChanged={onDataChanged}
@@ -867,7 +869,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {uploadingHero ? 'Uploading...' : 'Upload'}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                       onChange={handleHeroUpload}
                       className="hidden"
                     />

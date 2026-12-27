@@ -648,5 +648,21 @@ export function createApiApp(): Express {
     res.status(404).json({ error: 'Not found.' });
   });
 
+  // Return structured JSON for body-parser/upload errors (e.g., 413 Payload Too Large)
+  app.use((err: { type?: string; status?: number; message?: string }, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      res.status(413).json({
+        error:
+          'File is too large for serverless upload (max 4 MB). Enable Firebase Storage in Firebase Console or use a smaller file / direct URL.',
+      });
+      return;
+    }
+    next(err);
+  });
+
   return app;
 }

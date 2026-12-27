@@ -401,9 +401,9 @@ const ALLOWED_MEDIA_TYPES: Record<string, { ext: string; maxBytes: number }> = {
   'audio/mp3': { ext: '.mp3', maxBytes: 15 * 1024 * 1024 },
   'audio/wav': { ext: '.wav', maxBytes: 15 * 1024 * 1024 },
   'audio/x-wav': { ext: '.wav', maxBytes: 15 * 1024 * 1024 },
+  'audio/wave': { ext: '.wav', maxBytes: 15 * 1024 * 1024 },
   'audio/ogg': { ext: '.ogg', maxBytes: 15 * 1024 * 1024 },
-  'audio/mp4': { ext: '.m4a', maxBytes: 15 * 1024 * 1024 },
-  'audio/x-m4a': { ext: '.m4a', maxBytes: 15 * 1024 * 1024 },
+  'audio/x-ogg': { ext: '.ogg', maxBytes: 15 * 1024 * 1024 },
 };
 
 export function saveUploadedMedia(contentTypeRaw: string, buffer: Buffer): string {

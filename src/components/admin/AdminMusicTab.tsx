@@ -1,13 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Music2, Pause, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { signInWithPopup, type User } from 'firebase/auth';
+import type { UploadTask } from 'firebase/storage';
+import {
+  Check,
+  Music2,
+  Pause,
+  Play,
+  Plus,
+  Power,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { AmbientCafeSynth } from '../../lib/ambientAudio';
-import { slugifyId } from '../../lib/firebase';
+import { auth, googleProvider, isSafeMediaUrl, OWNER_ADMIN_EMAIL, slugifyId } from '../../lib/firebase';
 import { removeMusicTrack, saveMusicTrack, saveSiteSettings } from '../../lib/menuService';
 import { removeStorageFileByUrl, uploadCafeAudio } from '../../lib/storage';
 import type { MusicTrack, SiteSettings } from '../../types/menu';
 
 interface AdminMusicTabProps {
   sessionToken: string | null;
+  user?: User | null;
+  isAuthorizedAdmin?: boolean;
   settings: SiteSettings;
   tracks: MusicTrack[];
   onDataChanged: () => Promise<void>;
@@ -16,6 +31,8 @@ interface AdminMusicTabProps {
 
 export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   sessionToken,
+  user,
+  isAuthorizedAdmin,
   settings,
   tracks,
   onDataChanged,
@@ -26,10 +43,14 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const [mood, setMood] = useState('Soft Café Instrumental');
   const [audioUrl, setAudioUrl] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadError, setUploadError] = useState('');
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [busy, setBusy] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const synthRef = useRef<AmbientCafeSynth | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const uploadTaskRef = useRef<UploadTask | null>(null);
 
   const stopPreview = () => {
     synthRef.current?.stop();
@@ -41,10 +62,35 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   };
 
   useEffect(() => {
+    const audioEl = audioRef.current;
     return () => {
       synthRef.current?.stop();
+      audioEl?.pause();
+      uploadTaskRef.current?.cancel();
     };
   }, []);
+
+  const handleConnectGoogleForStorage = async () => {
+    setUploadError('');
+    setConnectingGoogle(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      onNotify('Google admin connected. Direct Firebase Storage uploads are now enabled.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Google sign-in was canceled or blocked.'
+      );
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
+
+  const handleCancelUpload = () => {
+    uploadTaskRef.current?.cancel();
+    uploadTaskRef.current = null;
+    setUploading(false);
+    setUploadPercent(0);
+  };
 
   const handleTogglePreview = (track: MusicTrack) => {
     if (previewId === track.id) {
@@ -89,6 +135,10 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const handleSelectActive = async (trackId: string) => {
     setBusy(true);
     try {
+      const target = tracks.find((t) => t.id === trackId);
+      if (target && !target.active) {
+        await saveMusicTrack({ ...target, active: true }, sessionToken);
+      }
       await saveSiteSettings({ ...settings, activeTrackId: trackId }, sessionToken);
       await onDataChanged();
       onNotify('Active café track updated.');
@@ -99,25 +149,51 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
     }
   };
 
+  const handleToggleTrackEnabled = async (track: MusicTrack) => {
+    setBusy(true);
+    try {
+      const nextActive = !track.active;
+      await saveMusicTrack({ ...track, active: nextActive }, sessionToken);
+      if (!nextActive && settings.activeTrackId === track.id) {
+        const fallback = tracks.find((t) => t.id !== track.id && t.active);
+        await saveSiteSettings({ ...settings, activeTrackId: fallback?.id || '' }, sessionToken);
+      }
+      await onDataChanged();
+      onNotify(`${track.title} ${nextActive ? 'enabled' : 'disabled'}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not update track status.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadError('');
     setUploading(true);
+    setUploadPercent(0);
     try {
-      const url = await uploadCafeAudio(file, sessionToken);
+      const url = await uploadCafeAudio(file, sessionToken, {
+        onProgress: setUploadPercent,
+        onTask: (task) => {
+          uploadTaskRef.current = task;
+        },
+      });
       setAudioUrl(url);
       if (!title.trim()) {
         setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
       }
-      onNotify('Audio file uploaded. Click Add Track to save.');
+      onNotify('Audio uploaded successfully. Click Add Track to publish it to the menu.');
     } catch (err) {
-      onNotify(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Audio upload failed. Please try MP3, WAV, M4A, or OGG (under 15 MB), or paste a direct audio URL.',
-        'error'
-      );
+          : 'Could not upload audio file. Please try again.';
+      setUploadError(msg);
+      onNotify(msg, 'error');
     } finally {
+      uploadTaskRef.current = null;
       setUploading(false);
       e.target.value = '';
     }
@@ -125,27 +201,39 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
 
   const handleAddTrack = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !audioUrl.trim()) return;
+    const trimmedTitle = title.trim();
+    const trimmedUrl = audioUrl.trim();
+    if (!trimmedTitle || !trimmedUrl) return;
+    if (!isSafeMediaUrl(trimmedUrl)) {
+      onNotify('Please enter a valid audio URL (https://, /uploads/, or upload a file).', 'error');
+      return;
+    }
+
     setBusy(true);
+    setUploadError('');
     try {
-      const id = `track-${slugifyId(title)}-${Date.now().toString(36)}`;
-      await saveMusicTrack({
-        id,
-        title: title.trim(),
-        artist: artist.trim() || 'Café Selection',
-        mood: mood.trim() || 'Lo-Fi Café',
-        audioUrl: audioUrl.trim(),
-        durationLabel: 'Loop',
-        isBuiltin: false,
-        active: true,
-        sortOrder: tracks.length + 1,
-      }, sessionToken);
+      const id = `track-${slugifyId(trimmedTitle)}-${Date.now().toString(36)}`;
+      await saveMusicTrack(
+        {
+          id,
+          title: trimmedTitle,
+          artist: artist.trim() || 'Café Selection',
+          mood: mood.trim() || 'Lo-Fi Café',
+          audioUrl: trimmedUrl,
+          durationLabel: 'Loop',
+          isBuiltin: false,
+          active: true,
+          sortOrder: tracks.length + 1,
+        },
+        sessionToken
+      );
       await saveSiteSettings({ ...settings, activeTrackId: id }, sessionToken);
       await onDataChanged();
       setTitle('');
       setArtist('');
       setAudioUrl('');
-      onNotify('New café track added and set active.');
+      setUploadPercent(0);
+      onNotify('New café track saved and set active.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not add music track.', 'error');
     } finally {
@@ -154,6 +242,9 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   };
 
   const handleDeleteTrack = async (track: MusicTrack) => {
+    if (previewId === track.id) {
+      stopPreview();
+    }
     setBusy(true);
     try {
       await removeMusicTrack(track.id, sessionToken);
@@ -161,7 +252,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
         await removeStorageFileByUrl(track.audioUrl);
       }
       if (settings.activeTrackId === track.id) {
-        const remaining = tracks.find((t) => t.id !== track.id);
+        const remaining = tracks.find((t) => t.id !== track.id && t.active);
         await saveSiteSettings({ ...settings, activeTrackId: remaining?.id || '' }, sessionToken);
       }
       await onDataChanged();
@@ -176,8 +267,9 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   return (
     <div className="space-y-6">
       <audio ref={audioRef} preload="none" className="hidden" />
+
       {/* Music Playback Card */}
-      <div className="bg-white rounded-3xl p-5 flex items-center justify-between gap-4 shadow-sm">
+      <div className="bg-white rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
         <div className="space-y-0.5">
           <h3 className="font-display text-lg font-semibold text-[#315C43]">
             Background Café Music
@@ -190,7 +282,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
           type="button"
           disabled={busy}
           onClick={handleToggleMusicEnabled}
-          className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto ${
             settings.musicEnabled
               ? 'bg-[#315C43] text-[#F6EEDC]'
               : 'bg-[#EDE2C9] text-[#594638]'
@@ -200,11 +292,44 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
         </button>
       </div>
 
+      {/* Firebase Storage Authorization Banner (non-blocking) */}
+      {!isAuthorizedAdmin && (
+        <div className="bg-[#D8B96C]/25 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-[#594638]">
+            <ShieldCheck className="w-4 h-4 text-[#315C43] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-medium text-[#315C43]">
+                Connect Google admin for large Firebase Storage uploads (up to 15 MB)
+              </p>
+              <p>
+                {user && !isAuthorizedAdmin
+                  ? `Signed in as ${user.email}. Use ${OWNER_ADMIN_EMAIL} to authorize Firebase Storage uploads.`
+                  : 'Files under 4 MB can upload via server, or sign in with the authorized admin Google account for permanent Firebase Storage hosting.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={connectingGoogle}
+            onClick={handleConnectGoogleForStorage}
+            className="px-4 py-2 rounded-full bg-[#315C43] text-[#F6EEDC] text-xs font-medium hover:bg-[#244532] disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            {connectingGoogle ? 'Connecting...' : 'Connect Google'}
+          </button>
+        </div>
+      )}
+
       {/* Add / Upload Track Form */}
       <form onSubmit={handleAddTrack} className="bg-white rounded-3xl p-5 sm:p-6 space-y-4 shadow-sm">
-        <h3 className="font-display text-lg font-semibold text-[#315C43]">
-          Add or Upload Track
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold text-[#315C43]">
+            Add or Upload Track
+          </h3>
+          <span className="text-[11px] text-[#594638]">
+            MP3, WAV, or OGG · max 15 MB
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input
             required
@@ -222,10 +347,11 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
           <input
             value={mood}
             onChange={(e) => setMood(e.target.value)}
-            placeholder="Mood (e.g. Lo-Fi Jazz)"
+            placeholder="Category / Mood (e.g. Lo-Fi Jazz)"
             className="h-11 px-4 rounded-xl bg-[#F6EEDC]/70 text-sm text-[#315C43] outline-none"
           />
         </div>
+
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             required
@@ -234,12 +360,16 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
             placeholder="Upload an MP3/WAV/OGG file or paste a licensed audio URL"
             className="flex-1 h-11 px-4 rounded-xl bg-[#F6EEDC]/70 text-sm text-[#315C43] outline-none"
           />
-          <label className="px-4 h-11 rounded-xl bg-[#A6B58A]/40 text-[#315C43] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#A6B58A]/60 shrink-0">
+          <label
+            className={`px-4 h-11 rounded-xl bg-[#A6B58A]/40 text-[#315C43] text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 ${
+              uploading ? 'opacity-60 pointer-events-none' : 'cursor-pointer hover:bg-[#A6B58A]/60'
+            }`}
+          >
             <Upload className="w-3.5 h-3.5" />
-            {uploading ? 'Uploading...' : 'Upload Audio'}
+            {uploading ? `Uploading ${uploadPercent}%` : 'Upload Audio'}
             <input
               type="file"
-              accept="audio/*"
+              accept=".mp3,.wav,.ogg,audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg"
               onChange={handleUploadFile}
               className="hidden"
             />
@@ -253,6 +383,35 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
             Add Track
           </button>
         </div>
+
+        {/* Upload Progress Bar */}
+        {uploading && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs text-[#315C43]">
+              <span className="tabular-nums">Uploading audio… {uploadPercent}%</span>
+              <button
+                type="button"
+                onClick={handleCancelUpload}
+                className="inline-flex items-center gap-1 text-[#594638] hover:text-red-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel
+              </button>
+            </div>
+            <div className="h-2 rounded-full bg-[#F6EEDC] overflow-hidden">
+              <div
+                className="h-full bg-[#315C43] transition-all duration-200"
+                style={{ width: `${Math.min(100, Math.max(4, uploadPercent))}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        {uploadError && (
+          <p className="text-xs text-red-800 bg-red-50 rounded-xl px-4 py-2.5" role="alert">
+            {uploadError}
+          </p>
+        )}
       </form>
 
       {/* Track Library */}
@@ -260,7 +419,12 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
         {tracks.map((track) => {
           const isActive = settings.activeTrackId === track.id;
           return (
-            <div key={track.id} className="p-4 flex items-center justify-between gap-3">
+            <div
+              key={track.id}
+              className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                !track.active ? 'bg-[#F6EEDC]/50 opacity-75' : ''
+              }`}
+            >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-full bg-[#D8B96C]/30 text-[#315C43] flex items-center justify-center shrink-0">
                   <Music2 className="w-4 h-4" />
@@ -268,6 +432,9 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
                 <div className="min-w-0">
                   <p className="font-medium text-sm text-[#315C43] truncate">
                     {track.title}
+                    {!track.active && (
+                      <span className="text-[11px] font-normal text-[#594638]"> · Disabled</span>
+                    )}
                   </p>
                   <p className="text-xs text-[#594638] truncate">
                     {track.artist} · {track.mood}
@@ -276,7 +443,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                 <button
                   type="button"
                   onClick={() => handleTogglePreview(track)}
@@ -289,6 +456,20 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
                   ) : (
                     <Play className="w-3.5 h-3.5 ml-0.5" />
                   )}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleToggleTrackEnabled(track)}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                    track.active
+                      ? 'bg-[#A6B58A]/35 text-[#315C43] hover:bg-[#A6B58A]/55'
+                      : 'bg-[#EDE2C9] text-[#594638] hover:bg-[#D8B96C]/45'
+                  }`}
+                  aria-label={track.active ? `Disable ${track.title}` : `Enable ${track.title}`}
+                  title={track.active ? 'Disable track' : 'Enable track'}
+                >
+                  <Power className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
