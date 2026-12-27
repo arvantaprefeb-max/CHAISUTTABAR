@@ -26,16 +26,29 @@ export interface PersistedMenuState {
   updatedAt: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : process.env.VERCEL
+    ? path.join('/tmp', 'csb-data')
+    : path.resolve(process.cwd(), 'data');
 const STATE_FILE = path.join(DATA_DIR, 'menu-state.json');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
-function ensureDirs(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+function ensureDirs(): boolean {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    return true;
+  } catch (err) {
+    console.warn(
+      'Menu storage directory is not writable:',
+      err instanceof Error ? err.message : 'unknown error'
+    );
+    return false;
   }
 }
 
@@ -93,12 +106,19 @@ function createDefaultState(): PersistedMenuState {
 let cachedState: PersistedMenuState | null = null;
 
 function writeStateAtomic(state: PersistedMenuState): void {
-  ensureDirs();
   state.updatedAt = new Date().toISOString();
-  const tmpFile = `${STATE_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmpFile, STATE_FILE);
   cachedState = state;
+  if (!ensureDirs()) return;
+  try {
+    const tmpFile = `${STATE_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf8');
+    fs.renameSync(tmpFile, STATE_FILE);
+  } catch (err) {
+    console.warn(
+      'Could not persist menu state to disk:',
+      err instanceof Error ? err.message : 'unknown error'
+    );
+  }
 }
 
 export function loadMenuState(): PersistedMenuState {

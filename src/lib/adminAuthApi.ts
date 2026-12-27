@@ -22,6 +22,7 @@ export async function getAdminAuthStatus(): Promise<AdminAuthStatus> {
   const res = await fetch('/api/admin/status', {
     method: 'GET',
     headers: { Accept: 'application/json' },
+    cache: 'no-store',
   });
   if (!res.ok) {
     throw new Error('Unable to reach authentication service.');
