@@ -93,6 +93,7 @@ export function isSafeMediaUrl(url: string): boolean {
     url.startsWith('http://') ||
     url.startsWith('/src/assets/images/') ||
     url.startsWith('/assets/') ||
+    url.startsWith('/uploads/') ||
     url.startsWith('synth://')
   );
 }

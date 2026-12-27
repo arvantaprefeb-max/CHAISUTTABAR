@@ -3,6 +3,22 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import {
+  deleteCategory,
+  deleteMenuItem,
+  deleteOffer,
+  deleteTrack,
+  loadMenuState,
+  reorderAllCategories,
+  resetMenuStateToOfficial,
+  saveUploadedMedia,
+  updateSettings,
+  UPLOADS_DIR,
+  upsertCategory,
+  upsertMenuItem,
+  upsertOffer,
+  upsertTrack,
+} from './server/menuStore.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -218,19 +234,43 @@ async function startServer(): Promise<void> {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use(express.json({ limit: '32kb' }));
+  app.use(express.json({ limit: '512kb' }));
 
   // Baseline security headers (iframe-compatible: no X-Frame-Options)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // ---- Public Read-Only Menu & Safe Uploaded Media Serving ----
+  app.get('/api/menu', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const state = loadMenuState();
+    res.json(state);
+  });
+
+  app.get('/uploads/:filename', (req, res) => {
+    const rawName = String(req.params.filename || '');
+    if (!/^[a-f0-9\-]{36}\.(jpg|png|webp|mp3|wav|ogg|m4a)$/.test(rawName)) {
+      res.status(400).json({ error: 'Invalid filename.' });
+      return;
+    }
+    const resolved = path.resolve(UPLOADS_DIR, rawName);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(resolved);
+  });
+
+  // ---- Private Admin Auth API (Strictly Same-Origin, No Wildcard CORS) ----
+  app.use('/api/admin', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
-  // ---- Private Admin Auth API (Strictly Same-Origin, No Wildcard CORS) ----
-
-  // Status check: never exposes credentials or admin metadata
   app.get('/api/admin/status', (_req, res) => {
     const envConfigured = getEnvPasscode().length > 0;
     const claimed = claimedCredential !== null;
@@ -241,7 +281,6 @@ async function startServer(): Promise<void> {
     });
   });
 
-  // One-time first-run admin password setup (locked permanently once configured or claimed)
   app.post('/api/admin/setup', (req, res) => {
     if (getEnvPasscode().length > 0 || claimedCredential !== null) {
       res.status(403).json({ error: 'Admin setup is locked.' });
@@ -272,7 +311,6 @@ async function startServer(): Promise<void> {
     });
   });
 
-  // Rate-limited login endpoint with generic error message
   app.post('/api/admin/login', (req, res) => {
     const envConfigured = getEnvPasscode().length > 0;
     if (!envConfigured && claimedCredential === null) {
@@ -304,7 +342,6 @@ async function startServer(): Promise<void> {
         });
         return;
       }
-      // Generic message: never reveal specific failure cause
       res.status(401).json({ error: 'Invalid credentials.' });
       return;
     }
@@ -319,7 +356,6 @@ async function startServer(): Promise<void> {
     });
   });
 
-  // Verify active session & refresh sliding inactivity timer
   app.get('/api/admin/session', requireAdminSession, (req, res) => {
     const session = (req as Request & { adminSession?: AdminSession }).adminSession!;
     const envConfigured = getEnvPasscode().length > 0;
@@ -335,7 +371,6 @@ async function startServer(): Promise<void> {
     });
   });
 
-  // Logout & immediately revoke current session
   app.post('/api/admin/logout', (req, res) => {
     const rawToken = extractBearerToken(req);
     if (rawToken) {
@@ -344,7 +379,6 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  // Secure password rotation (requires active session + current password)
   app.post('/api/admin/change-password', requireAdminSession, (req, res) => {
     const envConfigured = getEnvPasscode().length > 0;
     if (envConfigured) {
@@ -384,6 +418,118 @@ async function startServer(): Promise<void> {
 
     res.json({ ok: true, message: 'Admin password updated and other sessions revoked.' });
   });
+
+  // ---- Password-Authenticated Menu CRUD (Works on ANY Public Device!) ----
+  app.post('/api/admin/settings', requireAdminSession, (req, res) => {
+    try {
+      const state = updateSettings((req.body || {}) as Record<string, unknown>);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid settings.' });
+    }
+  });
+
+  app.post('/api/admin/categories', requireAdminSession, (req, res) => {
+    try {
+      const state = upsertCategory((req.body || {}) as Record<string, unknown>);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid category.' });
+    }
+  });
+
+  app.put('/api/admin/categories/reorder', requireAdminSession, (req, res) => {
+    try {
+      const state = reorderAllCategories(req.body?.orderedIds);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Could not reorder.' });
+    }
+  });
+
+  app.delete('/api/admin/categories/:id', requireAdminSession, (req, res) => {
+    try {
+      const state = deleteCategory(String(req.params.id || ''));
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid category ID.' });
+    }
+  });
+
+  app.post('/api/admin/items', requireAdminSession, (req, res) => {
+    try {
+      const state = upsertMenuItem((req.body || {}) as Record<string, unknown>);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid menu item.' });
+    }
+  });
+
+  app.delete('/api/admin/items/:id', requireAdminSession, (req, res) => {
+    try {
+      const state = deleteMenuItem(String(req.params.id || ''));
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid item ID.' });
+    }
+  });
+
+  app.post('/api/admin/offers', requireAdminSession, (req, res) => {
+    try {
+      const state = upsertOffer((req.body || {}) as Record<string, unknown>);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid offer.' });
+    }
+  });
+
+  app.delete('/api/admin/offers/:id', requireAdminSession, (req, res) => {
+    try {
+      const state = deleteOffer(String(req.params.id || ''));
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid offer ID.' });
+    }
+  });
+
+  app.post('/api/admin/tracks', requireAdminSession, (req, res) => {
+    try {
+      const state = upsertTrack((req.body || {}) as Record<string, unknown>);
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid music track.' });
+    }
+  });
+
+  app.delete('/api/admin/tracks/:id', requireAdminSession, (req, res) => {
+    try {
+      const state = deleteTrack(String(req.params.id || ''));
+      res.json(state);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid track ID.' });
+    }
+  });
+
+  app.post('/api/admin/sync-official', requireAdminSession, (_req, res) => {
+    const state = resetMenuStateToOfficial();
+    res.json(state);
+  });
+
+  app.post(
+    '/api/admin/upload',
+    requireAdminSession,
+    express.raw({ type: ['image/*', 'audio/*'], limit: '15mb' }),
+    (req, res) => {
+      try {
+        const contentType = String(req.headers['content-type'] || '');
+        const body = req.body as Buffer;
+        const url = saveUploadedMedia(contentType, body);
+        res.status(201).json({ url });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Upload failed.' });
+      }
+    }
+  );
 
   // Reject any unknown /api/admin/* route safely
   app.all('/api/admin/*', (_req, res) => {

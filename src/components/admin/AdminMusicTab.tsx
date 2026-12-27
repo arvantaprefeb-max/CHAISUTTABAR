@@ -7,6 +7,7 @@ import { removeStorageFileByUrl, uploadCafeAudio } from '../../lib/storage';
 import type { MusicTrack, SiteSettings } from '../../types/menu';
 
 interface AdminMusicTabProps {
+  sessionToken: string | null;
   settings: SiteSettings;
   tracks: MusicTrack[];
   onDataChanged: () => Promise<void>;
@@ -14,6 +15,7 @@ interface AdminMusicTabProps {
 }
 
 export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
+  sessionToken,
   settings,
   tracks,
   onDataChanged,
@@ -71,7 +73,10 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const handleToggleMusicEnabled = async () => {
     setBusy(true);
     try {
-      await saveSiteSettings({ ...settings, musicEnabled: !settings.musicEnabled });
+      await saveSiteSettings(
+        { ...settings, musicEnabled: !settings.musicEnabled },
+        sessionToken
+      );
       await onDataChanged();
       onNotify(`Background café music ${!settings.musicEnabled ? 'enabled' : 'turned off'}.`);
     } catch (err) {
@@ -84,7 +89,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const handleSelectActive = async (trackId: string) => {
     setBusy(true);
     try {
-      await saveSiteSettings({ ...settings, activeTrackId: trackId });
+      await saveSiteSettings({ ...settings, activeTrackId: trackId }, sessionToken);
       await onDataChanged();
       onNotify('Active café track updated.');
     } catch (err) {
@@ -99,7 +104,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
     if (!file) return;
     setUploading(true);
     try {
-      const url = await uploadCafeAudio(file);
+      const url = await uploadCafeAudio(file, sessionToken);
       setAudioUrl(url);
       if (!title.trim()) {
         setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
@@ -109,7 +114,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
       onNotify(
         err instanceof Error
           ? err.message
-          : 'Audio upload failed. Ensure Firebase Storage is enabled, or paste a direct MP3 URL.',
+          : 'Audio upload failed. Please try MP3, WAV, M4A, or OGG (under 15 MB), or paste a direct audio URL.',
         'error'
       );
     } finally {
@@ -134,8 +139,8 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
         isBuiltin: false,
         active: true,
         sortOrder: tracks.length + 1,
-      });
-      await saveSiteSettings({ ...settings, activeTrackId: id });
+      }, sessionToken);
+      await saveSiteSettings({ ...settings, activeTrackId: id }, sessionToken);
       await onDataChanged();
       setTitle('');
       setArtist('');
@@ -151,13 +156,13 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const handleDeleteTrack = async (track: MusicTrack) => {
     setBusy(true);
     try {
-      await removeMusicTrack(track.id);
-      if (!track.isBuiltin && track.audioUrl) {
+      await removeMusicTrack(track.id, sessionToken);
+      if (!track.isBuiltin && track.audioUrl && !track.audioUrl.startsWith('/uploads/')) {
         await removeStorageFileByUrl(track.audioUrl);
       }
       if (settings.activeTrackId === track.id) {
         const remaining = tracks.find((t) => t.id !== track.id);
-        await saveSiteSettings({ ...settings, activeTrackId: remaining?.id || '' });
+        await saveSiteSettings({ ...settings, activeTrackId: remaining?.id || '' }, sessionToken);
       }
       await onDataChanged();
       onNotify(`Removed ${track.title}.`);

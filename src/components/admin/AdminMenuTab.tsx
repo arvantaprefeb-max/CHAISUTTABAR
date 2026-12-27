@@ -30,6 +30,7 @@ import type {
 } from '../../types/menu';
 
 interface AdminMenuTabProps {
+  sessionToken: string | null;
   categories: Category[];
   items: MenuItem[];
   onDataChanged: () => Promise<void>;
@@ -69,6 +70,7 @@ const emptyItemForm = (defaultCatId: string, nextSort: number): MenuItem => ({
 });
 
 export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
+  sessionToken,
   categories,
   items,
   onDataChanged,
@@ -132,7 +134,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
             : editingItem.variantType === 'size'
               ? 'Large'
               : '',
-      });
+      }, sessionToken);
       await onDataChanged();
       setEditingItem(null);
       onNotify(isNewItem ? 'Menu item added.' : 'Menu item updated.');
@@ -146,7 +148,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
   const handleDeleteItem = async (it: MenuItem) => {
     setBusy(true);
     try {
-      await removeMenuItem(it.id);
+      await removeMenuItem(it.id, sessionToken);
       await onDataChanged();
       onNotify(`Deleted ${it.name}.`);
     } catch (err) {
@@ -159,7 +161,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
   const handleToggleAvailability = async (it: MenuItem) => {
     setBusy(true);
     try {
-      await saveMenuItem({ ...it, available: !it.available });
+      await saveMenuItem({ ...it, available: !it.available }, sessionToken);
       await onDataChanged();
       onNotify(`${it.name} marked ${!it.available ? 'available' : 'unavailable'}.`);
     } catch (err) {
@@ -174,7 +176,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
     if (!file || !editingItem) return;
     setUploadingItemImg(true);
     try {
-      const url = await uploadCafeImage(file, 'menu');
+      const url = await uploadCafeImage(file, 'menu', sessionToken);
       setEditingItem({ ...editingItem, imageUrl: url });
       onNotify('Photo uploaded.');
     } catch (err) {
@@ -198,7 +200,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
       const id = isNewCategory
         ? `cat-${slugifyId(editingCategory.name)}-${Date.now().toString(36)}`
         : editingCategory.id;
-      await saveCategory({ ...editingCategory, id });
+      await saveCategory({ ...editingCategory, id }, sessionToken);
       await onDataChanged();
       setEditingCategory(null);
       onNotify(isNewCategory ? 'Category created.' : 'Category updated.');
@@ -212,7 +214,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
   const handleDeleteCategory = async (cat: Category) => {
     setBusy(true);
     try {
-      await removeCategory(cat.id);
+      await removeCategory(cat.id, sessionToken);
       await onDataChanged();
       onNotify(`Deleted category ${cat.name}.`);
     } catch (err) {
@@ -230,7 +232,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
     copy.splice(target, 0, moved);
     setBusy(true);
     try {
-      await reorderCategories(copy);
+      await reorderCategories(copy, sessionToken);
       await onDataChanged();
       onNotify('Category order updated.');
     } catch (err) {
@@ -245,7 +247,7 @@ export const AdminMenuTab: React.FC<AdminMenuTabProps> = ({
     if (!file || !editingCategory) return;
     setUploadingCatImg(true);
     try {
-      const url = await uploadCafeImage(file, 'menu');
+      const url = await uploadCafeImage(file, 'menu', sessionToken);
       setEditingCategory({ ...editingCategory, imageUrl: url });
       onNotify('Category photo uploaded.');
     } catch (err) {

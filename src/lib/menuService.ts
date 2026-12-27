@@ -155,8 +155,58 @@ export function getBundledSnapshot(): MenuSnapshot {
   };
 }
 
+async function serverApiRequest(
+  path: string,
+  method: 'POST' | 'PUT' | 'DELETE',
+  adminToken: string,
+  body?: unknown
+): Promise<void> {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+
+  if (!res.ok) {
+    let errorMsg = 'Could not save changes. Please try again.';
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data?.error) errorMsg = data.error;
+    } catch {
+      // Ignore non-JSON error payload
+    }
+    throw new Error(errorMsg);
+  }
+}
+
 export async function fetchMenuSnapshot(): Promise<MenuSnapshot> {
   const fallback = getBundledSnapshot();
+
+  // Prefer the persistent Express server menu so edits made from any public device appear everywhere immediately.
+  try {
+    const res = await fetch('/api/menu', {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const data = (await res.json()) as Partial<MenuSnapshot>;
+      if (data && data.settings && Array.isArray(data.categories) && Array.isArray(data.items)) {
+        return {
+          settings: { ...DEFAULT_SITE_SETTINGS, ...data.settings },
+          categories: data.categories,
+          items: data.items,
+          offers: Array.isArray(data.offers) ? data.offers : fallback.offers,
+          tracks: Array.isArray(data.tracks) ? data.tracks : fallback.tracks,
+          usingCloudData: true,
+        };
+      }
+    }
+  } catch {
+    // Fall back to Firestore / bundled official menu if server API is unavailable
+  }
 
   try {
     const [settingsSnap, catsSnap, itemsSnap, offersSnap, tracksSnap] = await Promise.all([
@@ -242,8 +292,14 @@ export async function fetchMenuSnapshot(): Promise<MenuSnapshot> {
 }
 
 export async function syncOfficialMenuToCloud(
-  currentSettings?: SiteSettings
+  currentSettings?: SiteSettings,
+  adminToken?: string | null
 ): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest('/api/admin/sync-official', 'POST', adminToken);
+    return;
+  }
+
   const settingsToSave: SiteSettings = {
     ...(currentSettings || DEFAULT_SITE_SETTINGS),
     officialMenuSynced: true,
@@ -289,7 +345,14 @@ export async function syncOfficialMenuToCloud(
   }
 }
 
-export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
+export async function saveSiteSettings(
+  settings: SiteSettings,
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest('/api/admin/settings', 'POST', adminToken, settings);
+    return;
+  }
   const path = 'siteSettings/main';
   try {
     await setDoc(doc(db, 'siteSettings', 'main'), sanitizeSettingsPayload(settings));
@@ -298,9 +361,16 @@ export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
   }
 }
 
-export async function saveCategory(category: Category): Promise<void> {
+export async function saveCategory(
+  category: Category,
+  adminToken?: string | null
+): Promise<void> {
   if (!isValidFirestoreId(category.id)) {
     throw new Error('Invalid category identifier.');
+  }
+  if (adminToken) {
+    await serverApiRequest('/api/admin/categories', 'POST', adminToken, category);
+    return;
   }
   const path = `categories/${category.id}`;
   try {
@@ -310,7 +380,18 @@ export async function saveCategory(category: Category): Promise<void> {
   }
 }
 
-export async function removeCategory(categoryId: string): Promise<void> {
+export async function removeCategory(
+  categoryId: string,
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest(
+      `/api/admin/categories/${encodeURIComponent(categoryId)}`,
+      'DELETE',
+      adminToken
+    );
+    return;
+  }
   const path = `categories/${categoryId}`;
   try {
     await deleteDoc(doc(db, 'categories', categoryId));
@@ -319,7 +400,16 @@ export async function removeCategory(categoryId: string): Promise<void> {
   }
 }
 
-export async function reorderCategories(categories: Category[]): Promise<void> {
+export async function reorderCategories(
+  categories: Category[],
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest('/api/admin/categories/reorder', 'PUT', adminToken, {
+      orderedIds: categories.map((c) => c.id),
+    });
+    return;
+  }
   try {
     const batch = writeBatch(db);
     categories.forEach((cat, idx) => {
@@ -334,9 +424,16 @@ export async function reorderCategories(categories: Category[]): Promise<void> {
   }
 }
 
-export async function saveMenuItem(item: MenuItem): Promise<void> {
+export async function saveMenuItem(
+  item: MenuItem,
+  adminToken?: string | null
+): Promise<void> {
   if (!isValidFirestoreId(item.id)) {
     throw new Error('Invalid item identifier.');
+  }
+  if (adminToken) {
+    await serverApiRequest('/api/admin/items', 'POST', adminToken, item);
+    return;
   }
   const path = `menuItems/${item.id}`;
   try {
@@ -346,7 +443,18 @@ export async function saveMenuItem(item: MenuItem): Promise<void> {
   }
 }
 
-export async function removeMenuItem(itemId: string): Promise<void> {
+export async function removeMenuItem(
+  itemId: string,
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest(
+      `/api/admin/items/${encodeURIComponent(itemId)}`,
+      'DELETE',
+      adminToken
+    );
+    return;
+  }
   const path = `menuItems/${itemId}`;
   try {
     await deleteDoc(doc(db, 'menuItems', itemId));
@@ -355,9 +463,16 @@ export async function removeMenuItem(itemId: string): Promise<void> {
   }
 }
 
-export async function saveOffer(offer: Offer): Promise<void> {
+export async function saveOffer(
+  offer: Offer,
+  adminToken?: string | null
+): Promise<void> {
   if (!isValidFirestoreId(offer.id)) {
     throw new Error('Invalid offer identifier.');
+  }
+  if (adminToken) {
+    await serverApiRequest('/api/admin/offers', 'POST', adminToken, offer);
+    return;
   }
   const path = `offers/${offer.id}`;
   try {
@@ -367,7 +482,18 @@ export async function saveOffer(offer: Offer): Promise<void> {
   }
 }
 
-export async function removeOffer(offerId: string): Promise<void> {
+export async function removeOffer(
+  offerId: string,
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest(
+      `/api/admin/offers/${encodeURIComponent(offerId)}`,
+      'DELETE',
+      adminToken
+    );
+    return;
+  }
   const path = `offers/${offerId}`;
   try {
     await deleteDoc(doc(db, 'offers', offerId));
@@ -376,9 +502,16 @@ export async function removeOffer(offerId: string): Promise<void> {
   }
 }
 
-export async function saveMusicTrack(track: MusicTrack): Promise<void> {
+export async function saveMusicTrack(
+  track: MusicTrack,
+  adminToken?: string | null
+): Promise<void> {
   if (!isValidFirestoreId(track.id)) {
     throw new Error('Invalid track identifier.');
+  }
+  if (adminToken) {
+    await serverApiRequest('/api/admin/tracks', 'POST', adminToken, track);
+    return;
   }
   const path = `musicTracks/${track.id}`;
   try {
@@ -388,7 +521,18 @@ export async function saveMusicTrack(track: MusicTrack): Promise<void> {
   }
 }
 
-export async function removeMusicTrack(trackId: string): Promise<void> {
+export async function removeMusicTrack(
+  trackId: string,
+  adminToken?: string | null
+): Promise<void> {
+  if (adminToken) {
+    await serverApiRequest(
+      `/api/admin/tracks/${encodeURIComponent(trackId)}`,
+      'DELETE',
+      adminToken
+    );
+    return;
+  }
   const path = `musicTracks/${trackId}`;
   try {
     await deleteDoc(doc(db, 'musicTracks', trackId));

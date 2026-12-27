@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import { signOut, type User } from 'firebase/auth';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
@@ -11,16 +11,10 @@ import {
   LogOut,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
-import {
-  auth,
-  googleProvider,
-  OWNER_ADMIN_EMAIL,
-  slugifyId,
-} from '../../lib/firebase';
+import { auth, slugifyId } from '../../lib/firebase';
 import {
   changeAdminPassword,
   getAdminAuthStatus,
@@ -30,7 +24,6 @@ import {
   verifyAdminSession,
 } from '../../lib/adminAuthApi';
 import {
-  fetchAdminsList,
   removeOffer,
   saveOffer,
   saveSiteSettings,
@@ -40,7 +33,6 @@ import { uploadCafeImage } from '../../lib/storage';
 import { AdminMenuTab } from './AdminMenuTab';
 import { AdminMusicTab } from './AdminMusicTab';
 import type {
-  AdminUserRecord,
   Category,
   MenuItem,
   MusicTrack,
@@ -74,8 +66,8 @@ const formatCountdown = (seconds: number): string => {
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
-  user,
-  isAuthorizedAdmin,
+  user: _user,
+  isAuthorizedAdmin: _isAuthorizedAdmin,
   sessionToken,
   authMode,
   onSessionChange,
@@ -91,7 +83,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [tab, setTab] = useState<AdminTab>('overview');
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'error' } | null>(null);
 
-  // Step 1: Private Server Password Auth state
+  // Private Server Password Auth state
   const [statusLoading, setStatusLoading] = useState(true);
   const [setupMode, setSetupMode] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
@@ -102,9 +94,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [lockoutSec, setLockoutSec] = useState(0);
   const [idleRemainingSec, setIdleRemainingSec] = useState(15 * 60);
 
-  // Step 2: Owner Google verification for Firestore Security Rules
-  const [signingInGoogle, setSigningInGoogle] = useState(false);
-
   // Password Change state
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -113,7 +102,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Dashboard state
   const [syncing, setSyncing] = useState(false);
-  const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
   const [draftSettings, setDraftSettings] = useState<SiteSettings>(settings);
   const [savingSettings, setSavingSettings] = useState(false);
   const [uploadingHero, setUploadingHero] = useState(false);
@@ -210,12 +198,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [sessionToken, onSessionChange]);
 
-  useEffect(() => {
-    if (sessionToken && isAuthorizedAdmin) {
-      void fetchAdminsList().then(setAdmins);
-    }
-  }, [sessionToken, isAuthorizedAdmin]);
-
   const notify = (msg: string, tone: 'success' | 'error' = 'success') => {
     setToast({ msg, tone });
     window.setTimeout(() => {
@@ -253,20 +235,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setAuthError('');
-    setSigningInGoogle(true);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Sign-in was canceled or blocked by the browser.'
-      );
-    } finally {
-      setSigningInGoogle(false);
-    }
-  };
-
   const handleFullLogout = async () => {
     await logoutAdminSession(sessionToken);
     await signOut(auth).catch(() => {});
@@ -295,9 +263,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleSyncOfficialMenu = async () => {
     setSyncing(true);
     try {
-      await syncOfficialMenuToCloud(draftSettings);
+      await syncOfficialMenuToCloud(draftSettings, sessionToken);
       await onDataChanged();
-      notify('Official 22-category menu synced to cloud database.');
+      notify('Official 22-category menu restored and saved on the server.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Sync failed.', 'error');
     } finally {
@@ -309,7 +277,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     e?.preventDefault();
     setSavingSettings(true);
     try {
-      await saveSiteSettings(draftSettings);
+      await saveSiteSettings(draftSettings, sessionToken);
       await onDataChanged();
       notify('Website settings saved.');
     } catch (err) {
@@ -324,9 +292,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!file) return;
     setUploadingHero(true);
     try {
-      const url = await uploadCafeImage(file, 'branding');
+      const url = await uploadCafeImage(file, 'branding', sessionToken);
       setDraftSettings((prev) => ({ ...prev, heroImageUrl: url }));
-      notify('Hero image uploaded. Click Save Settings to publish.');
+      notify('Hero image uploaded. Click Save Website Settings to publish.');
     } catch (err) {
       notify(
         err instanceof Error ? err.message : 'Upload failed. Paste an image URL instead.',
@@ -351,7 +319,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         code: offerCode.trim().toUpperCase(),
         active: true,
         sortOrder: offers.length + 1,
-      });
+      }, sessionToken);
       await onDataChanged();
       setOfferTitle('');
       setOfferDesc('');
@@ -367,7 +335,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleDeleteOffer = async (id: string) => {
     try {
-      await removeOffer(id);
+      await removeOffer(id, sessionToken);
       await onDataChanged();
       notify('Offer deleted.');
     } catch (err) {
@@ -582,45 +550,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 space-y-6">
-        {/* Inline Cloud Save Connection Banner (keeps login 1-step & smooth) */}
-        {(!user || !isAuthorizedAdmin) && (
-          <div className="bg-white rounded-3xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3 min-w-0">
-              <ShieldCheck className="w-5 h-5 text-[#315C43] shrink-0 mt-0.5" />
-              <div className="space-y-0.5 text-xs text-[#594638]">
-                <p className="text-sm font-semibold text-[#315C43]">
-                  Connect owner account to save changes permanently
-                </p>
-                <p>
-                  {user && !isAuthorizedAdmin
-                    ? `Signed in as ${user.email}. Switch to ${OWNER_ADMIN_EMAIL} so edits persist for every customer.`
-                    : `Sign in once with ${OWNER_ADMIN_EMAIL} so all menu, price, music, and photo updates stay saved until you change them again.`}
-                </p>
-                {authError && <p className="text-red-700 pt-1">{authError}</p>}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {user && !isAuthorizedAdmin && (
-                <button
-                  type="button"
-                  onClick={() => void signOut(auth)}
-                  className="px-4 py-2 rounded-full bg-[#F6EEDC] text-[#594638] text-xs font-medium cursor-pointer"
-                >
-                  Switch
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={signingInGoogle}
-                onClick={handleGoogleSignIn}
-                className="px-5 py-2.5 rounded-full bg-[#315C43] text-[#F6EEDC] text-xs font-medium hover:bg-[#244532] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                {signingInGoogle ? 'Connecting...' : 'Connect Google'}
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* ---- OVERVIEW TAB ---- */}
         {tab === 'overview' && (
           <div className="space-y-6">
@@ -656,14 +585,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="bg-[#D8B96C]/28 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1 max-w-xl">
                 <h2 className="font-display text-xl font-semibold text-[#315C43]">
-                  {usingCloudData && settings.officialMenuSynced
-                    ? 'Cloud Menu Active'
-                    : 'Publish Official Menu to Cloud'}
+                  {usingCloudData ? 'Menu Saved on Server' : 'Reset to Official Menu'}
                 </h2>
                 <p className="text-sm text-[#594638] leading-relaxed">
-                  {usingCloudData && settings.officialMenuSynced
-                    ? 'Your menu, prices, specials, and settings are live in the database. Use the button to restore the default 22-category official menu if needed.'
-                    : 'Run this once to write all 22 official categories, 106 items, and default settings into your cloud database so individual edits persist everywhere.'}
+                  Every edit you make to items, prices, categories, offers, music, or photos is saved automatically on the server and appears live for all customers until you change it again.
                 </p>
               </div>
               <button
@@ -673,11 +598,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#315C43] text-[#F6EEDC] text-xs font-medium hover:bg-[#244532] disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-                {syncing
-                  ? 'Syncing...'
-                  : usingCloudData && settings.officialMenuSynced
-                    ? 'Restore Official Menu'
-                    : 'Publish Menu to Cloud'}
+                {syncing ? 'Restoring...' : 'Reset to Official Menu'}
               </button>
             </div>
           </div>
@@ -686,6 +607,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ---- MENU TAB ---- */}
         {tab === 'menu' && (
           <AdminMenuTab
+            sessionToken={sessionToken}
             categories={categories}
             items={items}
             onDataChanged={onDataChanged}
@@ -859,6 +781,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ---- MUSIC TAB ---- */}
         {tab === 'music' && (
           <AdminMusicTab
+            sessionToken={sessionToken}
             settings={settings}
             tracks={tracks}
             onDataChanged={onDataChanged}
@@ -1112,15 +1035,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </h3>
                 <div className="text-xs text-[#594638] space-y-1.5">
                   <p>
-                    Cloud owner:{' '}
+                    Access mode:{' '}
                     <strong className="text-[#315C43]">
-                      {user?.email || 'Not connected yet'}
+                      Private password session (works on any device)
                     </strong>
                   </p>
                   <p className="tabular-nums">
                     Inactivity auto-lock in: <strong>{formatCountdown(idleRemainingSec)}</strong>
                   </p>
-                  <p>Token stored in memory only (cleared on refresh or logout).</p>
+                  <p>Session token stored in memory only (cleared on refresh or logout).</p>
                 </div>
                 <button
                   type="button"
@@ -1130,22 +1053,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <LogOut className="w-3.5 h-3.5" />
                   Lock & Sign Out
                 </button>
-              </div>
-
-              <div className="bg-white rounded-3xl p-6 shadow-sm space-y-3">
-                <h3 className="font-display text-lg font-semibold text-[#315C43]">
-                  Authorized Administrators
-                </h3>
-                <div className="space-y-2 text-xs text-[#594638]">
-                  <p className="bg-[#F6EEDC]/70 rounded-xl px-3 py-2 text-[#315C43]">
-                    {OWNER_ADMIN_EMAIL} · Owner
-                  </p>
-                  {admins.map((a) => (
-                    <p key={a.uid} className="bg-[#F6EEDC]/70 rounded-xl px-3 py-2">
-                      {a.email} · Admin
-                    </p>
-                  ))}
-                </div>
               </div>
             </div>
           </div>
