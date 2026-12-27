@@ -404,6 +404,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     autoFocus
                     minLength={setupMode ? 8 : 1}
                     autoComplete={setupMode ? 'new-password' : 'current-password'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     disabled={lockoutSec > 0 || submittingAuth}
@@ -429,6 +432,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     required
                     minLength={8}
                     autoComplete="new-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={confirmSetupInput}
                     onChange={(e) => setConfirmSetupInput(e.target.value)}
                     placeholder="Re-enter password"
@@ -972,7 +978,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Managed by environment secret
                   </p>
                   <p>
-                    Your admin password is set via <strong>ADMIN_PASSCODE</strong> in Settings → Secrets. To change it permanently, update that secret value and restart the app.
+                    Your admin password is set via <strong>ADMIN_PASSCODE</strong> in Settings → Secrets and works automatically on every device after publishing. To change it permanently, update that secret value and republish or restart the app.
                   </p>
                 </div>
               ) : (
@@ -983,6 +989,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       type="password"
                       required
                       autoComplete="current-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={currentPwd}
                       onChange={(e) => setCurrentPwd(e.target.value)}
                       className="w-full h-11 px-4 rounded-xl bg-[#F6EEDC]/70 text-sm outline-none"
@@ -997,6 +1006,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       required
                       minLength={8}
                       autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={newPwd}
                       onChange={(e) => setNewPwd(e.target.value)}
                       className="w-full h-11 px-4 rounded-xl bg-[#F6EEDC]/70 text-sm outline-none"
@@ -1009,6 +1021,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       required
                       minLength={8}
                       autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       value={confirmNewPwd}
                       onChange={(e) => setConfirmNewPwd(e.target.value)}
                       className="w-full h-11 px-4 rounded-xl bg-[#F6EEDC]/70 text-sm outline-none"

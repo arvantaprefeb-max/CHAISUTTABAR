@@ -49,10 +49,50 @@ interface StoredCredential {
   updatedAt: number;
 }
 
-// In-memory security state (never written to plaintext files or exposed to clients)
+const AUTH_DATA_DIR = path.resolve(process.cwd(), 'data');
+const AUTH_CREDENTIAL_FILE = path.join(AUTH_DATA_DIR, 'admin-auth.json');
+
+// In-memory security state (never written as plaintext or exposed to clients)
 const activeSessions = new Map<string, AdminSession>();
 const loginRateLimits = new Map<string, RateBucket>();
-let claimedCredential: StoredCredential | null = null;
+let claimedCredential: StoredCredential | null = loadClaimedCredential();
+
+function loadClaimedCredential(): StoredCredential | null {
+  try {
+    if (!fs.existsSync(AUTH_CREDENTIAL_FILE)) return null;
+    const raw = fs.readFileSync(AUTH_CREDENTIAL_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredCredential>;
+    if (
+      typeof parsed.salt === 'string' &&
+      /^[a-f0-9]{32}$/.test(parsed.salt) &&
+      typeof parsed.hash === 'string' &&
+      /^[a-f0-9]{128}$/.test(parsed.hash) &&
+      typeof parsed.updatedAt === 'number'
+    ) {
+      return {
+        salt: parsed.salt,
+        hash: parsed.hash,
+        updatedAt: parsed.updatedAt,
+      };
+    }
+  } catch {
+    // Ignore unreadable credential file and fall back to env/setup state
+  }
+  return null;
+}
+
+function saveClaimedCredential(cred: StoredCredential): void {
+  try {
+    if (!fs.existsSync(AUTH_DATA_DIR)) {
+      fs.mkdirSync(AUTH_DATA_DIR, { recursive: true });
+    }
+    const tmpFile = `${AUTH_CREDENTIAL_FILE}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(cred, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpFile, AUTH_CREDENTIAL_FILE);
+  } catch (err) {
+    console.warn('Could not persist hashed admin credential:', err instanceof Error ? err.message : 'unknown error');
+  }
+}
 
 function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -301,6 +341,7 @@ async function startServer(): Promise<void> {
 
     const { salt, hash } = hashPassword(password);
     claimedCredential = { salt, hash, updatedAt: Date.now() };
+    saveClaimedCredential(claimedCredential);
 
     const session = createSession(getClientIp(req));
     res.status(201).json({
@@ -412,6 +453,7 @@ async function startServer(): Promise<void> {
 
     const { salt, hash } = hashPassword(newPassword);
     claimedCredential = { salt, hash, updatedAt: Date.now() };
+    saveClaimedCredential(claimedCredential);
 
     const session = (req as Request & { adminSession?: AdminSession }).adminSession;
     revokeAllOtherSessions(session?.tokenHash);
