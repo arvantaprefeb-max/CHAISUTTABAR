@@ -93,7 +93,7 @@ export const MusicPlayer: React.FC<MusicPlayerProps> = ({
       synthRef.current?.pause();
       const el = audioRef.current;
       if (!el) return;
-      if (el.src !== trackUrl) {
+      if (el.getAttribute('src') !== trackUrl) {
         el.src = trackUrl;
       }
       el.loop = true;

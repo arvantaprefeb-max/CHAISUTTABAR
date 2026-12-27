@@ -51,6 +51,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const synthRef = useRef<AmbientCafeSynth | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const uploadTaskRef = useRef<UploadTask | null>(null);
+  const cancelUploadRef = useRef<(() => void) | null>(null);
 
   const stopPreview = () => {
     synthRef.current?.stop();
@@ -66,6 +67,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
     return () => {
       synthRef.current?.stop();
       audioEl?.pause();
+      cancelUploadRef.current?.();
       uploadTaskRef.current?.cancel();
     };
   }, []);
@@ -86,7 +88,12 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   };
 
   const handleCancelUpload = () => {
-    uploadTaskRef.current?.cancel();
+    if (cancelUploadRef.current) {
+      cancelUploadRef.current();
+    } else {
+      uploadTaskRef.current?.cancel();
+    }
+    cancelUploadRef.current = null;
     uploadTaskRef.current = null;
     setUploading(false);
     setUploadPercent(0);
@@ -179,12 +186,41 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
         onTask: (task) => {
           uploadTaskRef.current = task;
         },
+        onCancelHandler: (cancelFn) => {
+          cancelUploadRef.current = cancelFn;
+        },
       });
-      setAudioUrl(url);
-      if (!title.trim()) {
-        setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
-      }
-      onNotify('Audio uploaded successfully. Click Add Track to publish it to the menu.');
+
+      const resolvedTitle =
+        title.trim() ||
+        file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[-_]+/g, ' ')
+          .trim() ||
+        'Café Song';
+
+      const id = `track-${slugifyId(resolvedTitle)}-${Date.now().toString(36)}`;
+      await saveMusicTrack(
+        {
+          id,
+          title: resolvedTitle,
+          artist: artist.trim() || 'Café Selection',
+          mood: mood.trim() || 'Lo-Fi Café',
+          audioUrl: url,
+          durationLabel: 'Loop',
+          isBuiltin: false,
+          active: true,
+          sortOrder: tracks.length + 1,
+        },
+        sessionToken
+      );
+      await saveSiteSettings({ ...settings, activeTrackId: id, musicEnabled: true }, sessionToken);
+      await onDataChanged();
+      setTitle('');
+      setArtist('');
+      setAudioUrl('');
+      setUploadPercent(0);
+      onNotify(`"${resolvedTitle}" uploaded and set as your active café song.`);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -193,6 +229,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
       setUploadError(msg);
       onNotify(msg, 'error');
     } finally {
+      cancelUploadRef.current = null;
       uploadTaskRef.current = null;
       setUploading(false);
       e.target.value = '';
@@ -304,7 +341,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
               <p>
                 {user && !isAuthorizedAdmin
                   ? `Signed in as ${user.email}. Use ${OWNER_ADMIN_EMAIL} to authorize Firebase Storage uploads.`
-                  : 'Files under 4 MB can upload via server, or sign in with the authorized admin Google account for permanent Firebase Storage hosting.'}
+                  : 'Upload MP3, WAV, OGG, or M4A directly (up to 15 MB here, or 4 MB on Vercel serverless). Sign in with Google admin once Firebase Storage is enabled for permanent cloud hosting.'}
               </p>
             </div>
           </div>
@@ -326,7 +363,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
             Add or Upload Track
           </h3>
           <span className="text-[11px] text-[#594638]">
-            MP3, WAV, or OGG · max 15 MB
+            MP3, WAV, OGG, or M4A · max 15 MB
           </span>
         </div>
 
@@ -369,7 +406,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
             {uploading ? `Uploading ${uploadPercent}%` : 'Upload Audio'}
             <input
               type="file"
-              accept=".mp3,.wav,.ogg,audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg"
+              accept=".mp3,.wav,.ogg,.m4a,.aac,audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a,audio/aac"
               onChange={handleUploadFile}
               className="hidden"
             />

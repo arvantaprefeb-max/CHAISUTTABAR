@@ -380,10 +380,13 @@ export function createApiApp(): Express {
   app.get('/api/admin/status', (_req, res) => {
     const envConfigured = getEnvPasscode().length > 0;
     const claimed = claimedCredential !== null;
+    const isServerless = Boolean(process.env.VERCEL);
     res.json({
       configured: envConfigured || claimed,
       mode: envConfigured ? 'env' : claimed ? 'claimed' : 'setup',
       idleTimeoutSec: Math.floor(SESSION_IDLE_MS / 1000),
+      isServerless,
+      maxServerUploadBytes: isServerless ? 4 * 1024 * 1024 : 15 * 1024 * 1024,
     });
   });
 
@@ -626,7 +629,7 @@ export function createApiApp(): Express {
   app.post(
     '/api/admin/upload',
     requireAdminSession,
-    express.raw({ type: ['image/*', 'audio/*'], limit: '15mb' }),
+    express.raw({ type: ['image/*', 'audio/*', 'application/octet-stream'], limit: '15mb' }),
     (req, res) => {
       try {
         const contentType = String(req.headers['content-type'] || '');

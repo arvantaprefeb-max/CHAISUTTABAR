@@ -2,6 +2,8 @@ export interface AdminAuthStatus {
   configured: boolean;
   mode: 'env' | 'claimed' | 'setup';
   idleTimeoutSec: number;
+  isServerless?: boolean;
+  maxServerUploadBytes?: number;
 }
 
 export interface AdminSessionPayload {
