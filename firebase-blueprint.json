@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global café branding, landing page copy, Today's Special highlight, and display preferences.",
+      "type": "object",
+      "properties": {
+        "cafeName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "welcomeHeading": { "type": "string", "maxLength": 120 },
+        "welcomeSubtext": { "type": "string", "maxLength": 300 },
+        "heroImageUrl": { "type": "string", "maxLength": 600 },
+        "todaySpecialTitle": { "type": "string", "maxLength": 120 },
+        "todaySpecialDescription": { "type": "string", "maxLength": 300 },
+        "todaySpecialPrice": { "type": "string", "maxLength": 40 },
+        "todaySpecialItemId": { "type": "string", "maxLength": 128 },
+        "todaySpecialEnabled": { "type": "boolean" },
+        "hideUnavailable": { "type": "boolean" },
+        "musicEnabled": { "type": "boolean" },
+        "activeTrackId": { "type": "string", "maxLength": 128 },
+        "cafeHours": { "type": "string", "maxLength": 120 },
+        "cafeAddress": { "type": "string", "maxLength": 200 },
+        "cafePhone": { "type": "string", "maxLength": 40 },
+        "officialMenuSynced": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "cafeName",
+        "tagline",
+        "welcomeHeading",
+        "welcomeSubtext",
+        "heroImageUrl",
+        "todaySpecialTitle",
+        "todaySpecialDescription",
+        "todaySpecialPrice",
+        "todaySpecialItemId",
+        "todaySpecialEnabled",
+        "hideUnavailable",
+        "musicEnabled",
+        "activeTrackId",
+        "cafeHours",
+        "cafeAddress",
+        "cafePhone",
+        "officialMenuSynced",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A café menu category belonging to either food or drinks.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "group": { "type": "string", "enum": ["food", "drinks"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "accentTone": { "type": "string", "enum": ["sage", "butter", "cream", "white"] },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "sortOrder": { "type": "number" },
+        "addOns": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "group",
+        "description",
+        "imageUrl",
+        "accentTone",
+        "iconKey",
+        "sortOrder",
+        "addOns",
+        "isActive",
+        "updatedAt"
+      ]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "An individual food or beverage item with optional Steam/Fried or Regular/Large pricing.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "price": { "type": "number" },
+        "variantType": { "type": "string", "enum": ["none", "momos", "size"] },
+        "variantLabelA": { "type": "string", "maxLength": 30 },
+        "variantPriceA": { "type": "number" },
+        "variantLabelB": { "type": "string", "maxLength": 30 },
+        "variantPriceB": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "available": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "todaysSpecial": { "type": "boolean" },
+        "isAddOn": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "categoryId",
+        "name",
+        "description",
+        "variantType",
+        "variantLabelA",
+        "variantLabelB",
+        "imageUrl",
+        "available",
+        "featured",
+        "todaysSpecial",
+        "isAddOn",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Promotional café offer or combo discount.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "discountLabel": { "type": "string", "maxLength": 60 },
+        "code": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "description",
+        "discountLabel",
+        "code",
+        "active",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "MusicTrack": {
+      "title": "MusicTrack",
+      "description": "Ambient café music track controlled by the admin dashboard.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "artist": { "type": "string", "maxLength": 120 },
+        "mood": { "type": "string", "maxLength": 60 },
+        "audioUrl": { "type": "string", "maxLength": 800 },
+        "durationLabel": { "type": "string", "maxLength": 20 },
+        "isBuiltin": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "artist",
+        "mood",
+        "audioUrl",
+        "durationLabel",
+        "isBuiltin",
+        "active",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized café administrator account record (strictly PII-isolated).",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Public café branding, Today's Special, and global display flags."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Ordered food and drink menu categories with optional add-on lists."
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "All official and custom café menu items with variation prices."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Active special offers and discounts displayed on the digital menu."
+    },
+    "/musicTracks/{trackId}": {
+      "schema": { "$ref": "#/entities/MusicTrack" },
+      "description": "Ambient lo-fi/acoustic café music tracks playable by customers."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized administrator records restricted strictly to verified admins."
+    }
+  }
+}

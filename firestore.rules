@@ -1,0 +1,291 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner() {
+      return isVerified() && request.auth.token.email == 'arvantaprefeb@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwner() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalNumber(val) {
+      return val == null || (val is number && val >= 0 && val <= 100000);
+    }
+
+    function isSafeUrlOrEmpty(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        val.matches('^https://.*') ||
+        val.matches('^http://.*') ||
+        val.matches('^/src/assets/images/.*') ||
+        val.matches('^/assets/.*') ||
+        val.matches('^synth://.*')
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidSiteSettings(data) {
+      return data.cafeName is string && data.cafeName.size() >= 1 && data.cafeName.size() <= 80 &&
+        data.tagline is string && data.tagline.size() <= 200 &&
+        data.welcomeHeading is string && data.welcomeHeading.size() <= 120 &&
+        data.welcomeSubtext is string && data.welcomeSubtext.size() <= 300 &&
+        isSafeUrlOrEmpty(data.heroImageUrl, 600) &&
+        data.todaySpecialTitle is string && data.todaySpecialTitle.size() <= 120 &&
+        data.todaySpecialDescription is string && data.todaySpecialDescription.size() <= 300 &&
+        data.todaySpecialPrice is string && data.todaySpecialPrice.size() <= 40 &&
+        data.todaySpecialItemId is string && data.todaySpecialItemId.size() <= 128 &&
+        data.todaySpecialEnabled is bool &&
+        data.hideUnavailable is bool &&
+        data.musicEnabled is bool &&
+        data.activeTrackId is string && data.activeTrackId.size() <= 128 &&
+        data.cafeHours is string && data.cafeHours.size() <= 120 &&
+        data.cafeAddress is string && data.cafeAddress.size() <= 200 &&
+        data.cafePhone is string && data.cafePhone.size() <= 40 &&
+        data.officialMenuSynced is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.group in ['food', 'drinks'] &&
+        data.description is string && data.description.size() <= 240 &&
+        isSafeUrlOrEmpty(data.imageUrl, 600) &&
+        data.accentTone in ['sage', 'butter', 'cream', 'white'] &&
+        data.iconKey is string && data.iconKey.size() <= 40 &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.addOns is list && data.addOns.size() <= 15 &&
+        (data.addOns.size() == 0 || (
+          data.addOns[0] is map &&
+          data.addOns[0].keys().hasAll(['name', 'price']) &&
+          data.addOns[0].keys().hasOnly(['name', 'price']) &&
+          data.addOns[0].name is string &&
+          data.addOns[0].name.size() >= 1 &&
+          data.addOns[0].name.size() <= 80 &&
+          data.addOns[0].price is number &&
+          data.addOns[0].price >= 0 &&
+          data.addOns[0].price <= 10000
+        )) &&
+        data.isActive is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMenuItem(data) {
+      return isValidId(data.categoryId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 400 &&
+        (!('price' in data) || isValidOptionalNumber(data.price)) &&
+        data.variantType in ['none', 'momos', 'size'] &&
+        data.variantLabelA is string && data.variantLabelA.size() <= 30 &&
+        (!('variantPriceA' in data) || isValidOptionalNumber(data.variantPriceA)) &&
+        data.variantLabelB is string && data.variantLabelB.size() <= 30 &&
+        (!('variantPriceB' in data) || isValidOptionalNumber(data.variantPriceB)) &&
+        isSafeUrlOrEmpty(data.imageUrl, 600) &&
+        data.available is bool &&
+        data.featured is bool &&
+        data.todaysSpecial is bool &&
+        data.isAddOn is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOffer(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.discountLabel is string && data.discountLabel.size() <= 60 &&
+        data.code is string && data.code.size() <= 40 &&
+        data.active is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidMusicTrack(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.artist is string && data.artist.size() <= 120 &&
+        data.mood is string && data.mood.size() <= 60 &&
+        isSafeUrlOrEmpty(data.audioUrl, 800) &&
+        data.durationLabel is string && data.durationLabel.size() <= 20 &&
+        data.isBuiltin is bool &&
+        data.active is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.createdAt == request.time;
+    }
+
+    // ---- Health Check Document ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Public Menu Collections (Public Read, Verified Admin Write) ----
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(settingId) && settingId == 'main' &&
+        incoming().keys().hasAll([
+          'cafeName', 'tagline', 'welcomeHeading', 'welcomeSubtext', 'heroImageUrl',
+          'todaySpecialTitle', 'todaySpecialDescription', 'todaySpecialPrice',
+          'todaySpecialItemId', 'todaySpecialEnabled', 'hideUnavailable', 'musicEnabled',
+          'activeTrackId', 'cafeHours', 'cafeAddress', 'cafePhone', 'officialMenuSynced', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'cafeName', 'tagline', 'welcomeHeading', 'welcomeSubtext', 'heroImageUrl',
+          'todaySpecialTitle', 'todaySpecialDescription', 'todaySpecialPrice',
+          'todaySpecialItemId', 'todaySpecialEnabled', 'hideUnavailable', 'musicEnabled',
+          'activeTrackId', 'cafeHours', 'cafeAddress', 'cafePhone', 'officialMenuSynced', 'updatedAt'
+        ]) &&
+        isValidSiteSettings(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(settingId) && settingId == 'main' &&
+        isValidSiteSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cafeName', 'tagline', 'welcomeHeading', 'welcomeSubtext', 'heroImageUrl',
+          'todaySpecialTitle', 'todaySpecialDescription', 'todaySpecialPrice',
+          'todaySpecialItemId', 'todaySpecialEnabled', 'hideUnavailable', 'musicEnabled',
+          'activeTrackId', 'cafeHours', 'cafeAddress', 'cafePhone', 'officialMenuSynced', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(categoryId) &&
+        incoming().keys().hasAll([
+          'name', 'group', 'description', 'imageUrl', 'accentTone',
+          'iconKey', 'sortOrder', 'addOns', 'isActive', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'name', 'group', 'description', 'imageUrl', 'accentTone',
+          'iconKey', 'sortOrder', 'addOns', 'isActive', 'updatedAt'
+        ]) &&
+        isValidCategory(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(categoryId) &&
+        isValidCategory(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'group', 'description', 'imageUrl', 'accentTone',
+          'iconKey', 'sortOrder', 'addOns', 'isActive', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(categoryId) && isAdmin();
+    }
+
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(itemId) &&
+        incoming().keys().hasAll([
+          'categoryId', 'name', 'description', 'variantType', 'variantLabelA',
+          'variantLabelB', 'imageUrl', 'available', 'featured', 'todaysSpecial',
+          'isAddOn', 'sortOrder', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'categoryId', 'name', 'description', 'price', 'variantType',
+          'variantLabelA', 'variantPriceA', 'variantLabelB', 'variantPriceB',
+          'imageUrl', 'available', 'featured', 'todaysSpecial', 'isAddOn',
+          'sortOrder', 'updatedAt'
+        ]) &&
+        isValidMenuItem(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(itemId) &&
+        isValidMenuItem(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'categoryId', 'name', 'description', 'price', 'variantType',
+          'variantLabelA', 'variantPriceA', 'variantLabelB', 'variantPriceB',
+          'imageUrl', 'available', 'featured', 'todaysSpecial', 'isAddOn',
+          'sortOrder', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(itemId) && isAdmin();
+    }
+
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(offerId) &&
+        incoming().keys().hasAll([
+          'title', 'description', 'discountLabel', 'code', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'description', 'discountLabel', 'code', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        isValidOffer(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(offerId) &&
+        isValidOffer(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'discountLabel', 'code', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(offerId) && isAdmin();
+    }
+
+    match /musicTracks/{trackId} {
+      allow get: if isValidId(trackId);
+      allow list: if true;
+      allow create: if isSignedIn() && isValidId(trackId) &&
+        incoming().keys().hasAll([
+          'title', 'artist', 'mood', 'audioUrl', 'durationLabel',
+          'isBuiltin', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'artist', 'mood', 'audioUrl', 'durationLabel',
+          'isBuiltin', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        isValidMusicTrack(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(trackId) &&
+        isValidMusicTrack(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'artist', 'mood', 'audioUrl', 'durationLabel',
+          'isBuiltin', 'active', 'sortOrder', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isSignedIn() && isValidId(trackId) && isAdmin();
+    }
+
+    // ---- PII-Isolated Admin Records ----
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(adminUid) &&
+        incoming().keys().hasAll(['email', 'role', 'displayName', 'createdAt']) &&
+        incoming().keys().hasOnly(['email', 'role', 'displayName', 'createdAt']) &&
+        isValidAdminUser(incoming()) &&
+        isOwner();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(adminUid) && isOwner();
+    }
+  }
+}

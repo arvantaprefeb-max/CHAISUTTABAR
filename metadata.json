@@ -1,0 +1,6 @@
+{
+  "name": "Chai Sutta Bar — Digital Menu",
+  "description": "Good Food. Great Conversations. Beautiful Moments. Interactive QR digital café menu with live admin dashboard and ambient café music for Chai Sutta Bar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
