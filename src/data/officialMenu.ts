@@ -19,7 +19,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   todaySpecialItemId: 'maggi-csb-special-butter-cheese-kulhad',
   todaySpecialEnabled: true,
   hideUnavailable: false,
-  musicEnabled: false,
+  musicEnabled: true,
   activeTrackId: 'track-rainy-chai',
   cafeHours: 'Open daily · 9:00 AM – 11:00 PM',
   cafeAddress: 'Visit us for fresh kulhad chai & café bites',

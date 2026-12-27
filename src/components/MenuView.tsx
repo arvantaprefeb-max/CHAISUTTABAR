@@ -4,6 +4,8 @@ import {
   ArrowUp,
   MoreVertical,
   Search,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { CategoryDoodle, HeartOutlineDoodle, LeafSprigDoodle } from './CafeDoodles';
@@ -14,6 +16,8 @@ interface MenuViewProps {
   categories: Category[];
   items: MenuItem[];
   offers: Offer[];
+  audioMuted?: boolean;
+  onToggleMute?: () => void;
   initialFocusItemId?: string | null;
   onClearFocusItem?: () => void;
   onBackToWelcome: () => void;
@@ -43,6 +47,8 @@ export const MenuView: React.FC<MenuViewProps> = ({
   categories,
   items,
   offers,
+  audioMuted = false,
+  onToggleMute,
   initialFocusItemId,
   onClearFocusItem,
   onBackToWelcome,
@@ -384,6 +390,18 @@ export const MenuView: React.FC<MenuViewProps> = ({
             >
               {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
             </button>
+
+            {settings.musicEnabled && onToggleMute && (
+              <button
+                type="button"
+                onClick={onToggleMute}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[#594638]/70 hover:text-[#315C43] hover:bg-[#315C43]/10 transition-colors cursor-pointer shrink-0"
+                aria-label={audioMuted ? 'Unmute café sound' : 'Mute café sound'}
+                title={audioMuted ? 'Unmute sound' : 'Mute sound'}
+              >
+                {audioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+            )}
 
             <button
               type="button"

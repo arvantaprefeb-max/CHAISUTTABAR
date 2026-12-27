@@ -33,6 +33,7 @@ export default function App() {
   // Strictly in-memory session token (never stored in localStorage/sessionStorage)
   const [adminSessionToken, setAdminSessionToken] = useState<string | null>(null);
   const [adminAuthMode, setAdminAuthMode] = useState<'env' | 'claimed' | null>(null);
+  const [audioMuted, setAudioMuted] = useState(false);
 
   const navigateView = useCallback((next: ViewMode) => {
     setView(next);
@@ -94,6 +95,8 @@ export default function App() {
       {view === 'landing' && (
         <LandingScreen
           settings={snapshot.settings}
+          audioMuted={audioMuted}
+          onToggleMute={() => setAudioMuted((prev) => !prev)}
           onOpenMenu={handleOpenMenu}
           onOpenSpecial={handleOpenSpecial}
           onOpenAdmin={() => navigateView('admin')}
@@ -106,6 +109,8 @@ export default function App() {
           categories={snapshot.categories}
           items={snapshot.items}
           offers={snapshot.offers}
+          audioMuted={audioMuted}
+          onToggleMute={() => setAudioMuted((prev) => !prev)}
           initialFocusItemId={focusItemId}
           onClearFocusItem={() => setFocusItemId(null)}
           onBackToWelcome={() => navigateView('landing')}
@@ -131,12 +136,13 @@ export default function App() {
         />
       )}
 
-      {/* Floating café music player (shown on menu only when enabled by admin) */}
-      {view === 'menu' && (
+      {/* Automatic café background sound (attempts instant autoplay, unlocks on first tap, no bottom icon clutter) */}
+      {view !== 'admin' && (
         <MusicPlayer
           tracks={snapshot.tracks}
           activeTrackId={snapshot.settings.activeTrackId}
           enabled={snapshot.settings.musicEnabled}
+          muted={audioMuted}
         />
       )}
     </ErrorBoundary>

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { ArrowRight, MoreVertical } from 'lucide-react';
+import { ArrowRight, MoreVertical, Volume2, VolumeX } from 'lucide-react';
 import { HeartOutlineDoodle, KulhadCupDoodle, LeafSprigDoodle } from './CafeDoodles';
 import { HERO_IMAGE } from '../data/officialMenu';
 import type { SiteSettings } from '../types/menu';
 
 interface LandingScreenProps {
   settings: SiteSettings;
+  audioMuted?: boolean;
+  onToggleMute?: () => void;
   onOpenMenu: () => void;
   onOpenSpecial: () => void;
   onOpenAdmin: () => void;
@@ -13,6 +15,8 @@ interface LandingScreenProps {
 
 export const LandingScreen: React.FC<LandingScreenProps> = ({
   settings,
+  audioMuted = false,
+  onToggleMute,
   onOpenMenu,
   onOpenSpecial,
   onOpenAdmin,
@@ -22,7 +26,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F6EEDC] text-[#315C43] relative overflow-hidden flex flex-col">
-      {/* Subtle discreet three-dot admin trigger in top-right corner */}
+      {/* Subtle top header with discreet sound mute and three-dot admin trigger */}
       <header className="relative z-20 flex items-center justify-between px-5 sm:px-8 pt-5 pb-2 max-w-6xl mx-auto w-full">
         <div className="flex items-center gap-2 text-[#315C43]">
           <KulhadCupDoodle className="w-7 h-7" />
@@ -30,15 +34,28 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             Table Menu
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenAdmin}
-          className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#594638]/60 hover:text-[#315C43] hover:bg-[#315C43]/8 transition-colors cursor-pointer"
-          aria-label="Admin menu"
-          title="Café Admin"
-        >
-          <MoreVertical className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          {settings.musicEnabled && onToggleMute && (
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#594638]/65 hover:text-[#315C43] hover:bg-[#315C43]/8 transition-colors cursor-pointer"
+              aria-label={audioMuted ? 'Unmute café sound' : 'Mute café sound'}
+              title={audioMuted ? 'Unmute sound' : 'Mute sound'}
+            >
+              {audioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#594638]/60 hover:text-[#315C43] hover:bg-[#315C43]/8 transition-colors cursor-pointer"
+            aria-label="Admin menu"
+            title="Café Admin"
+          >
+            <MoreVertical className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* Main Welcome Canvas — balanced on mobile and desktop */}

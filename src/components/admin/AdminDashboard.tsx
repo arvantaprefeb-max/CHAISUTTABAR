@@ -414,8 +414,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </h1>
             <p className="text-sm text-[#594638] leading-relaxed">
               {setupMode
-                ? 'One-time setup for the authorized Chai Sutta Bar administrator. Choose a strong password (minimum 12 characters).'
-                : 'Enter the administrator password to access the management dashboard.'}
+                ? 'One-time setup for the Chai Sutta Bar administrator. Choose your admin password (minimum 8 characters).'
+                : 'Enter the administrator password to open the dashboard.'}
             </p>
           </div>
 
@@ -433,12 +433,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={setupMode ? 12 : 1}
+                    autoFocus
+                    minLength={setupMode ? 8 : 1}
                     autoComplete={setupMode ? 'new-password' : 'current-password'}
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     disabled={lockoutSec > 0 || submittingAuth}
-                    placeholder={setupMode ? 'Minimum 12 characters' : 'Enter admin password'}
+                    placeholder={setupMode ? 'Minimum 8 characters' : 'Enter admin password'}
                     className="w-full h-12 pl-4 pr-11 rounded-2xl bg-[#F6EEDC]/70 text-sm text-[#315C43] outline-none focus:ring-2 focus:ring-[#315C43]/30 disabled:opacity-50"
                   />
                   <button
@@ -458,7 +459,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={12}
+                    minLength={8}
                     autoComplete="new-password"
                     value={confirmSetupInput}
                     onChange={(e) => setConfirmSetupInput(e.target.value)}
@@ -493,74 +494,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <p className="text-[11px] text-center text-[#594638]/75 leading-relaxed">
             Authorized administrator access only. No public registration or password reset is available.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  // ---- STEP 2 GATE: VERIFIED OWNER ACCOUNT FOR DATABASE SECURITY RULES ----
-  if (!user || !isAuthorizedAdmin) {
-    return (
-      <div className="min-h-screen bg-[#F6EEDC] text-[#315C43] flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-md bg-white rounded-[2rem] p-8 shadow-sm space-y-6">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={handleFullLogout}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#594638] hover:text-[#315C43] cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              Lock & Sign Out
-            </button>
-            <ShieldCheck className="w-5 h-5 text-[#315C43]" />
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#594638]">
-              Step 2 of 2 · Database Authorization
-            </p>
-            <h1 className="font-display text-3xl font-semibold text-[#315C43]">
-              Verify Owner Account
-            </h1>
-            <p className="text-sm text-[#594638] leading-relaxed">
-              Password verified. Complete owner verification with Google to authorize protected database updates for the menu and media library.
-            </p>
-          </div>
-
-          {user && !isAuthorizedAdmin && (
-            <div className="bg-[#D8B96C]/25 rounded-2xl p-4 space-y-2 text-xs text-[#594638]">
-              <p className="font-semibold text-[#315C43]">Account not authorized</p>
-              <p>
-                Signed in as <strong>{user.email}</strong>. Please use the authorized owner account ({OWNER_ADMIN_EMAIL}).
-              </p>
-              <button
-                type="button"
-                onClick={() => void signOut(auth)}
-                className="underline font-medium text-[#315C43] cursor-pointer"
-              >
-                Switch Google account
-              </button>
-            </div>
-          )}
-
-          {authError && (
-            <p className="text-xs text-red-700 bg-red-50 rounded-xl px-4 py-2.5">
-              {authError}
-            </p>
-          )}
-
-          <button
-            type="button"
-            disabled={signingInGoogle}
-            onClick={handleGoogleSignIn}
-            className="w-full h-12 rounded-full bg-[#315C43] text-[#F6EEDC] text-sm font-medium hover:bg-[#244532] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {signingInGoogle ? 'Verifying...' : 'Verify with Google'}
-          </button>
-
-          <p className="text-[11px] text-center text-[#594638]/75">
-            Session auto-locks in {formatCountdown(idleRemainingSec)} of inactivity.
           </p>
         </div>
       </div>
@@ -649,6 +582,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 space-y-6">
+        {/* Inline Cloud Save Connection Banner (keeps login 1-step & smooth) */}
+        {(!user || !isAuthorizedAdmin) && (
+          <div className="bg-white rounded-3xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <ShieldCheck className="w-5 h-5 text-[#315C43] shrink-0 mt-0.5" />
+              <div className="space-y-0.5 text-xs text-[#594638]">
+                <p className="text-sm font-semibold text-[#315C43]">
+                  Connect owner account to save changes permanently
+                </p>
+                <p>
+                  {user && !isAuthorizedAdmin
+                    ? `Signed in as ${user.email}. Switch to ${OWNER_ADMIN_EMAIL} so edits persist for every customer.`
+                    : `Sign in once with ${OWNER_ADMIN_EMAIL} so all menu, price, music, and photo updates stay saved until you change them again.`}
+                </p>
+                {authError && <p className="text-red-700 pt-1">{authError}</p>}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {user && !isAuthorizedAdmin && (
+                <button
+                  type="button"
+                  onClick={() => void signOut(auth)}
+                  className="px-4 py-2 rounded-full bg-[#F6EEDC] text-[#594638] text-xs font-medium cursor-pointer"
+                >
+                  Switch
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={signingInGoogle}
+                onClick={handleGoogleSignIn}
+                className="px-5 py-2.5 rounded-full bg-[#315C43] text-[#F6EEDC] text-xs font-medium hover:bg-[#244532] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {signingInGoogle ? 'Connecting...' : 'Connect Google'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* ---- OVERVIEW TAB ---- */}
         {tab === 'overview' && (
           <div className="space-y-6">
@@ -1095,12 +1067,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </label>
                   <label className="block space-y-1">
                     <span className="text-xs font-medium text-[#594638]">
-                      New Password (minimum 12 characters)
+                      New Password (minimum 8 characters)
                     </span>
                     <input
                       type="password"
                       required
-                      minLength={12}
+                      minLength={8}
                       autoComplete="new-password"
                       value={newPwd}
                       onChange={(e) => setNewPwd(e.target.value)}
@@ -1112,7 +1084,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <input
                       type="password"
                       required
-                      minLength={12}
+                      minLength={8}
                       autoComplete="new-password"
                       value={confirmNewPwd}
                       onChange={(e) => setConfirmNewPwd(e.target.value)}
@@ -1140,7 +1112,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </h3>
                 <div className="text-xs text-[#594638] space-y-1.5">
                   <p>
-                    Signed in as <strong className="text-[#315C43]">{user.email}</strong>
+                    Cloud owner:{' '}
+                    <strong className="text-[#315C43]">
+                      {user?.email || 'Not connected yet'}
+                    </strong>
                   </p>
                   <p className="tabular-nums">
                     Inactivity auto-lock in: <strong>{formatCountdown(idleRemainingSec)}</strong>

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Check, Music2, Plus, Trash2, Upload } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Music2, Pause, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { AmbientCafeSynth } from '../../lib/ambientAudio';
 import { slugifyId } from '../../lib/firebase';
 import { removeMusicTrack, saveMusicTrack, saveSiteSettings } from '../../lib/menuService';
 import { removeStorageFileByUrl, uploadCafeAudio } from '../../lib/storage';
@@ -24,13 +25,55 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
   const [audioUrl, setAudioUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const synthRef = useRef<AmbientCafeSynth | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopPreview = () => {
+    synthRef.current?.stop();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPreviewId(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      synthRef.current?.stop();
+    };
+  }, []);
+
+  const handleTogglePreview = (track: MusicTrack) => {
+    if (previewId === track.id) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    if (track.audioUrl.startsWith('synth://')) {
+      if (!synthRef.current) {
+        synthRef.current = new AmbientCafeSynth();
+      }
+      synthRef.current.setMuted(false);
+      synthRef.current.start(track.audioUrl);
+      setPreviewId(track.id);
+    } else if (audioRef.current) {
+      audioRef.current.src = track.audioUrl;
+      audioRef.current.loop = true;
+      audioRef.current.volume = 0.55;
+      audioRef.current
+        .play()
+        .then(() => setPreviewId(track.id))
+        .catch(() => onNotify('Could not play this audio URL.', 'error'));
+    }
+  };
 
   const handleToggleMusicEnabled = async () => {
     setBusy(true);
     try {
       await saveSiteSettings({ ...settings, musicEnabled: !settings.musicEnabled });
       await onDataChanged();
-      onNotify(`Customer music player ${!settings.musicEnabled ? 'enabled' : 'hidden'}.`);
+      onNotify(`Background café music ${!settings.musicEnabled ? 'enabled' : 'turned off'}.`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not update setting.', 'error');
     } finally {
@@ -127,14 +170,15 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Player Visibility Card */}
+      <audio ref={audioRef} preload="none" className="hidden" />
+      {/* Music Playback Card */}
       <div className="bg-white rounded-3xl p-5 flex items-center justify-between gap-4 shadow-sm">
         <div className="space-y-0.5">
           <h3 className="font-display text-lg font-semibold text-[#315C43]">
-            Background Music Player
+            Background Café Music
           </h3>
           <p className="text-xs text-[#594638]">
-            Customers control playback manually — sound never auto-plays.
+            Starts softly on load (or on the customer’s first tap on phones that block autoplay). Customers can mute via the header speaker icon.
           </p>
         </div>
         <button
@@ -147,7 +191,7 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
               : 'bg-[#EDE2C9] text-[#594638]'
           }`}
         >
-          {settings.musicEnabled ? 'Visible on Menu' : 'Hidden'}
+          {settings.musicEnabled ? 'Music Enabled' : 'Music Off'}
         </button>
       </div>
 
@@ -228,6 +272,19 @@ export const AdminMusicTab: React.FC<AdminMusicTabProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleTogglePreview(track)}
+                  className="w-9 h-9 rounded-full bg-[#F6EEDC] text-[#315C43] flex items-center justify-center hover:bg-[#D8B96C]/50 cursor-pointer"
+                  aria-label={previewId === track.id ? `Stop ${track.title}` : `Preview ${track.title}`}
+                  title={previewId === track.id ? 'Stop preview' : 'Test play'}
+                >
+                  {previewId === track.id ? (
+                    <Pause className="w-3.5 h-3.5" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 ml-0.5" />
+                  )}
+                </button>
                 <button
                   type="button"
                   disabled={busy || isActive}

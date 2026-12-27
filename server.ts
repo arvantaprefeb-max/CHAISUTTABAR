@@ -12,7 +12,7 @@ const SESSION_IDLE_MS = 15 * 60 * 1000; // 15 minutes sliding inactivity timeout
 const SESSION_MAX_MS = 2 * 60 * 60 * 1000; // 2 hours absolute session lifetime
 const RATE_WINDOW_MS = 15 * 60 * 1000; // 15-minute brute-force window
 const RATE_MAX_ATTEMPTS = 5; // Max failed attempts per IP per window
-const MIN_PASSWORD_LEN = 12;
+const MIN_PASSWORD_LEN = 8;
 
 interface AdminSession {
   tokenHash: string;

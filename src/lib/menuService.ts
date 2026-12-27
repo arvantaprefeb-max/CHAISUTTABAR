@@ -173,20 +173,38 @@ export async function fetchMenuSnapshot(): Promise<MenuSnapshot> {
 
     const synced = Boolean(settings.officialMenuSynced);
 
-    const categories: Category[] =
-      !catsSnap.empty
-        ? catsSnap.docs.map((d) => ({
-            ...(d.data() as Omit<Category, 'id'>),
-            id: d.id,
-          }))
+    const cloudCategories: Category[] = catsSnap.docs.map((d) => ({
+      ...(d.data() as Omit<Category, 'id'>),
+      id: d.id,
+    }));
+
+    const categories: Category[] = synced
+      ? cloudCategories.length > 0
+        ? cloudCategories
+        : []
+      : cloudCategories.length > 0
+        ? (() => {
+            const merged = new Map<string, Category>();
+            fallback.categories.forEach((c) => merged.set(c.id, c));
+            cloudCategories.forEach((c) => merged.set(c.id, c));
+            return Array.from(merged.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+          })()
         : fallback.categories;
 
-    const items: MenuItem[] =
-      !itemsSnap.empty
-        ? itemsSnap.docs.map((d) => ({
-            ...(d.data() as Omit<MenuItem, 'id'>),
-            id: d.id,
-          }))
+    const cloudItems: MenuItem[] = itemsSnap.docs.map((d) => ({
+      ...(d.data() as Omit<MenuItem, 'id'>),
+      id: d.id,
+    }));
+
+    const items: MenuItem[] = synced
+      ? cloudItems
+      : cloudItems.length > 0
+        ? (() => {
+            const merged = new Map<string, MenuItem>();
+            fallback.items.forEach((it) => merged.set(it.id, it));
+            cloudItems.forEach((it) => merged.set(it.id, it));
+            return Array.from(merged.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+          })()
         : fallback.items;
 
     const offers: Offer[] =
